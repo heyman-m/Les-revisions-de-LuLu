@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mes révisions</title>
+<meta name="description" content="Appli de révision : matières, chapitres, fiches, quiz, cartes mémoire et jeux, avec un élevage de phasmes qui grandit à chaque séance.">
+<meta name="theme-color" content="#2f7d4f">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="top">
+  <button id="back" class="icon" aria-label="Retour" hidden>←</button>
+  <div id="crumb"></div>
+  <div id="timer" hidden title="Temps de la séance"><div id="timerbar"></div></div>
+  <span id="sync" title="Synchronisation"></span>
+</header>
+<main id="view"><p class="loading">Chargement…</p></main>
+<div id="modal" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
