@@ -1,5 +1,5 @@
 // Service worker : garde l'appli disponible hors connexion.
-const VERSION = 'rev-v5';
+const VERSION = 'rev-v6';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
