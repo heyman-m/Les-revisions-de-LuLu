@@ -161,6 +161,8 @@ function parseFig(s) {
   const t = String(s || '').trim();
   let m2 = t.match(/^adj\s+(\d{1,3})\s+(\d{1,3})(.*)$/i);
   if (m2) return { kind: 'adj', a: +m2[1], b: +m2[2], hide: /cache/i.test(m2[3]), lines: /mesures/i.test(m2[3]) || /cache/i.test(m2[3]) };
+  m2 = t.match(/^bis\s+(\d{1,3})(.*)$/i);
+  if (m2) return { kind: 'bis', a: +m2[1], hide: /cache/i.test(m2[2]), total: /total/i.test(m2[2]), plain: /seul/i.test(m2[2]) };
   m2 = t.match(/^opp\s+(\d{1,3})(.*)$/i);
   if (m2) return { kind: 'opp', a: +m2[1], hide: /cache/i.test(m2[2]) };
   const m = t.match(/^angle\s+(\d{1,3})(.*)$/i); if (!m) return null;
@@ -189,11 +191,26 @@ function figOpp(f) {
   out.push(figLabel(cx, cy, 52, f.a / 2, f.a + '°', o), figLabel(cx, cy, 52, 180 + f.a / 2, f.hide ? '?' : f.a + '°', g));
   return `<svg class="fig" viewBox="0 0 240 160" role="img" aria-label="Deux angles opposés par le sommet">${out.join('')}</svg>`;
 }
+function figBis(f) {
+  // f.a = angle total ; bissectrice en pointillés ; total : affiche la mesure totale ; cache : moitiés en "?" ; seul : sans mesures
+  const cx = 70, cy = 122, R = 125, h = f.a / 2, o = '#e8782a';
+  const ray = (d, dash) => { const x = cx + R * Math.cos(d * Math.PI / 180), y = cy - R * Math.sin(d * Math.PI / 180); return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${dash ? '#2f7d4f' : 'currentColor'}" stroke-width="3" stroke-linecap="round"${dash ? ' stroke-dasharray="7 6"' : ''}/>`; };
+  const tick = (r, d) => { const x = cx + r * Math.cos(d * Math.PI / 180), y = cy - r * Math.sin(d * Math.PI / 180), nx = Math.cos(d * Math.PI / 180) * 5, ny = -Math.sin(d * Math.PI / 180) * 5; return `<line x1="${x - nx}" y1="${y - ny}" x2="${x + nx}" y2="${y + ny}" stroke="${o}" stroke-width="2.5"/>`; };
+  const out = [arcPath(cx, cy, 40, 0, h, o, 'rgba(232,120,42,.22)'), arcPath(cx, cy, 40, h, f.a, o, 'rgba(232,120,42,.22)'), tick(40, h / 2), tick(40, h + h / 2), ray(0), ray(f.a), ray(h, true)];
+  if (!f.plain) {
+    const lab = f.hide ? '?' : (Number.isInteger(h) ? h : String(h).replace('.', ',')) + '°';
+    if (f.total) out.push(figLabel(cx, cy, 24, f.a / 2, '', o), `<text x="${cx + 8}" y="${cy + 20}" font-size="13" font-weight="700" fill="currentColor">en tout : ${f.a}°</text>`);
+    out.push(figLabel(cx, cy, 62, h / 2, lab, o), figLabel(cx, cy, 62, h + h / 2, lab, o));
+  }
+  const s = f.a, top = Math.max(0, Math.min(cy - R * Math.sin(Math.min(s, 90) * Math.PI / 180), cy - 60) - 8);
+  return `<svg class="fig" viewBox="${s > 90 ? -55 : 0} ${top} ${s > 90 ? 295 : 240} ${cy + 26 - top}" role="img" aria-label="Un angle et sa bissectrice">${out.join('')}</svg>`;
+}
 function figSpecText(f) { return f && f.kind === 'angle' ? ['angle', f.deg, f.protractor ? 'rapporteur' : '', f.letters || '', f.arc === false ? 'sans-arc' : ''].filter(x => x !== '').join(' ') : ''; }
 function figureSvg(f) {
   if (typeof f === 'string') f = parseFig(f);
   if (f && f.kind === 'adj') return figAdj(f);
   if (f && f.kind === 'opp') return figOpp(f);
+  if (f && f.kind === 'bis') return figBis(f);
   if (!f || f.kind !== 'angle') return '';
   const P = f.protractor, cx = 120, cy = P ? 130 : 118, R = P ? 100 : 105, a = f.deg * Math.PI / 180;
   const pt = (r, ang) => [cx + r * Math.cos(ang), cy - r * Math.sin(ang)];
@@ -626,7 +643,7 @@ function parentContenu(pv) {
 
 /* format texte <-> données des activités */
 const FORMATS = {
-  fiche: { help: 'Une étape par bloc, séparés par une ligne vide.\n1re ligne = titre de l\'étape.\nLignes suivantes = explication.\nLigne commençant par « Ex: » = exemple encadré.\nLigne « # angle 50 » = dessin d\'un angle (options : rapporteur, ABC).\n« # adj 30 60 » = deux angles côte à côte (option : cache).\n« # opp 50 » = angles opposés par le sommet (option : cache).\n\nExemple :\nLa virgule\nElle sépare la partie entière de la partie décimale.\nEx: 8,25 → 8 et 25',
+  fiche: { help: 'Une étape par bloc, séparés par une ligne vide.\n1re ligne = titre de l\'étape.\nLignes suivantes = explication.\nLigne commençant par « Ex: » = exemple encadré.\nLigne « # angle 50 » = dessin d\'un angle (options : rapporteur, ABC).\n« # adj 30 60 » = deux angles côte à côte (option : cache).\n« # opp 50 » = angles opposés par le sommet (option : cache).\n« # bis 70 » = angle et sa bissectrice (options : cache, total, seul).\n\nExemple :\nLa virgule\nElle sépare la partie entière de la partie décimale.\nEx: 8,25 → 8 et 25',
     toText: d => (d.steps || []).map(s => [s.title, s.text, s.figure ? '# ' + s.figure : '', ...(s.example ? String(s.example).split('\n').map(l => 'Ex: ' + l) : [])].filter(Boolean).join('\n')).join('\n\n'),
     fromText: t => ({ steps: t.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).map(b => { const ls = b.split('\n'); const ex = ls.filter(l => /^ex\s*:/i.test(l)).map(l => l.replace(/^ex\s*:\s*/i, '')); const fg = (ls.find(l => /^#\s/.test(l)) || '').slice(2).trim(); return { title: ls[0], text: ls.slice(1).filter(l => !/^ex\s*:/i.test(l) && !/^#\s/.test(l)).join('\n'), example: ex.join('\n'), figure: fg }; }) }) },
   quiz: { help: 'Une question par bloc, séparés par une ligne vide.\n= bonne réponse (une seule)\n- mauvaise réponse (1 à 3)\n? indice (facultatif)\n! explication (facultatif)\n# angle 50 = dessin (options : rapporteur, ABC)\n\nExemple :\nQuel nombre est le plus grand ?\n= 8,5\n- 8,25\n? Écris 8,5 avec deux chiffres : 8,50\n! 8,50 > 8,25',
