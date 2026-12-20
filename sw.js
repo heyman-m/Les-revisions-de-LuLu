@@ -1,5 +1,5 @@
 // Service worker : garde l'appli disponible hors connexion.
-const VERSION = 'rev-v6';
+const VERSION = 'rev-v7';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
   if (url.hostname.endsWith('supabase.co')) return; // données : toujours en direct
   // Réseau d'abord pour l'appli (mises à jour rapides), cache si hors ligne.
   e.respondWith(
-    fetch(e.request).then(res => {
+    fetch(e.request, url.origin === location.origin ? { cache: 'no-cache' } : {}).then(res => {
       if (res.ok && (url.origin === location.origin || url.hostname.includes('gstatic') || url.hostname.includes('googleapis'))) {
         const copy = res.clone();
         caches.open(VERSION).then(c => c.put(e.request, copy));
