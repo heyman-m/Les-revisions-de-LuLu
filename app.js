@@ -62,6 +62,12 @@ function progressMap(rows) { const m = {}; for (const r of rows || []) m[r.key] 
 async function pull() {
   const d = await rpc('rev_load', { p_code: S.code });
   const server = progressMap(d.progress);
+  // remise à zéro demandée par le parent : on oublie la progression gardée sur cet appareil
+  const reset = d.settings && d.settings.reset_at;
+  if (reset && reset !== load('rev-reset', null)) {
+    if (S.data) S.data.progress = {};
+    S.queue = { progress: {}, events: [] }; save(LS.queue, S.queue); save('rev-reset', reset);
+  }
   const local = (S.data && S.data.progress) || {};
   // on garde la version la plus récente de chaque clé
   for (const k in local) if (!server[k] || server[k].updated_at < local[k].updated_at) server[k] = local[k];
