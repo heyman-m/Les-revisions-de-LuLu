@@ -158,13 +158,42 @@ function petCard() {
 /* ---------- figures (angles) ----------
    spec : "angle 50" + options : "rapporteur", 3 lettres (ex. "ABC"), "sans-arc" */
 function parseFig(s) {
-  const m = String(s || '').trim().match(/^angle\s+(\d{1,3})(.*)$/i); if (!m) return null;
+  const t = String(s || '').trim();
+  let m2 = t.match(/^adj\s+(\d{1,3})\s+(\d{1,3})(.*)$/i);
+  if (m2) return { kind: 'adj', a: +m2[1], b: +m2[2], hide: /cache/i.test(m2[3]), lines: /mesures/i.test(m2[3]) || /cache/i.test(m2[3]) };
+  m2 = t.match(/^opp\s+(\d{1,3})(.*)$/i);
+  if (m2) return { kind: 'opp', a: +m2[1], hide: /cache/i.test(m2[2]) };
+  const m = t.match(/^angle\s+(\d{1,3})(.*)$/i); if (!m) return null;
   const rest = m[2].trim().split(/\s+/).filter(Boolean);
   return { kind: 'angle', deg: Math.min(180, +m[1]), protractor: rest.some(w => /^rapporteur$/i.test(w)), letters: (rest.find(w => /^[A-Z]{3}$/.test(w)) || ''), arc: !rest.some(w => /^sans-arc$/i.test(w)) };
 }
-function figSpecText(f) { return f ? ['angle', f.deg, f.protractor ? 'rapporteur' : '', f.letters || '', f.arc === false ? 'sans-arc' : ''].filter(x => x !== '').join(' ') : ''; }
+function arcPath(cx, cy, r, a0, a1, col, fill) {
+  const p = d => [cx + r * Math.cos(d * Math.PI / 180), cy - r * Math.sin(d * Math.PI / 180)];
+  const [x0, y0] = p(a0), [x1, y1] = p(a1);
+  return `<path d="M${cx} ${cy} L${x0} ${y0} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 0 ${x1} ${y1} Z" fill="${fill}" stroke="none"/><path d="M${x0} ${y0} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 0 ${x1} ${y1}" fill="none" stroke="${col}" stroke-width="2.5"/>`;
+}
+function figLabel(cx, cy, r, d, txt, col) { const x = cx + r * Math.cos(d * Math.PI / 180), y = cy - r * Math.sin(d * Math.PI / 180); return `<text x="${x}" y="${y + 5}" font-size="14" font-weight="700" text-anchor="middle" fill="${col}">${esc(txt)}</text>`; }
+function figAdj(f) {
+  const cx = 70, cy = 122, R = 120, ray = d => { const x = cx + R * Math.cos(d * Math.PI / 180), y = cy - R * Math.sin(d * Math.PI / 180); return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>`; };
+  const o = '#e8782a', g = '#2f7d4f', s = f.a + f.b;
+  const out = [arcPath(cx, cy, 42, 0, f.a, o, 'rgba(232,120,42,.25)'), arcPath(cx, cy, 34, f.a, s, g, 'rgba(47,125,79,.22)'), ray(0), ray(f.a), ray(s)];
+  if (s === 90) out.push(`<path d="M${cx + 12} ${cy} V${cy - 12} H${cx}" fill="none" stroke="currentColor" stroke-width="1.5"/>`);
+  out.push(figLabel(cx, cy, 62, f.a / 2, f.a + '°', o), figLabel(cx, cy, 58, f.a + f.b / 2, f.hide ? '?' : f.b + '°', g));
+  const top = Math.max(0, Math.min(cy - R * Math.sin(Math.min(s, 90) * Math.PI / 180), cy - 60) - 8);
+  return `<svg class="fig" viewBox="${s > 90 ? -50 : 0} ${top} ${s > 90 ? 290 : 240} ${cy + 14 - top}" role="img" aria-label="Deux angles côte à côte">${out.join('')}</svg>`;
+}
+function figOpp(f) {
+  const cx = 120, cy = 80, R = 105, o = '#e8782a', g = '#2f7d4f';
+  const line = d => { const dx = R * Math.cos(d * Math.PI / 180), dy = R * Math.sin(d * Math.PI / 180); return `<line x1="${cx - dx}" y1="${cy + dy}" x2="${cx + dx}" y2="${cy - dy}" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>`; };
+  const out = [arcPath(cx, cy, 34, 0, f.a, o, 'rgba(232,120,42,.25)'), arcPath(cx, cy, 34, 180, 180 + f.a, g, 'rgba(47,125,79,.22)'), line(0), line(f.a)];
+  out.push(figLabel(cx, cy, 52, f.a / 2, f.a + '°', o), figLabel(cx, cy, 52, 180 + f.a / 2, f.hide ? '?' : f.a + '°', g));
+  return `<svg class="fig" viewBox="0 0 240 160" role="img" aria-label="Deux angles opposés par le sommet">${out.join('')}</svg>`;
+}
+function figSpecText(f) { return f && f.kind === 'angle' ? ['angle', f.deg, f.protractor ? 'rapporteur' : '', f.letters || '', f.arc === false ? 'sans-arc' : ''].filter(x => x !== '').join(' ') : ''; }
 function figureSvg(f) {
   if (typeof f === 'string') f = parseFig(f);
+  if (f && f.kind === 'adj') return figAdj(f);
+  if (f && f.kind === 'opp') return figOpp(f);
   if (!f || f.kind !== 'angle') return '';
   const P = f.protractor, cx = 120, cy = P ? 130 : 118, R = P ? 100 : 105, a = f.deg * Math.PI / 180;
   const pt = (r, ang) => [cx + r * Math.cos(ang), cy - r * Math.sin(ang)];
@@ -597,7 +626,7 @@ function parentContenu(pv) {
 
 /* format texte <-> données des activités */
 const FORMATS = {
-  fiche: { help: 'Une étape par bloc, séparés par une ligne vide.\n1re ligne = titre de l\'étape.\nLignes suivantes = explication.\nLigne commençant par « Ex: » = exemple encadré.\nLigne « # angle 50 » = dessin d\'un angle (options : rapporteur, ABC).\n\nExemple :\nLa virgule\nElle sépare la partie entière de la partie décimale.\nEx: 8,25 → 8 et 25',
+  fiche: { help: 'Une étape par bloc, séparés par une ligne vide.\n1re ligne = titre de l\'étape.\nLignes suivantes = explication.\nLigne commençant par « Ex: » = exemple encadré.\nLigne « # angle 50 » = dessin d\'un angle (options : rapporteur, ABC).\n« # adj 30 60 » = deux angles côte à côte (option : cache).\n« # opp 50 » = angles opposés par le sommet (option : cache).\n\nExemple :\nLa virgule\nElle sépare la partie entière de la partie décimale.\nEx: 8,25 → 8 et 25',
     toText: d => (d.steps || []).map(s => [s.title, s.text, s.figure ? '# ' + s.figure : '', ...(s.example ? String(s.example).split('\n').map(l => 'Ex: ' + l) : [])].filter(Boolean).join('\n')).join('\n\n'),
     fromText: t => ({ steps: t.split(/\n\s*\n/).map(b => b.trim()).filter(Boolean).map(b => { const ls = b.split('\n'); const ex = ls.filter(l => /^ex\s*:/i.test(l)).map(l => l.replace(/^ex\s*:\s*/i, '')); const fg = (ls.find(l => /^#\s/.test(l)) || '').slice(2).trim(); return { title: ls[0], text: ls.slice(1).filter(l => !/^ex\s*:/i.test(l) && !/^#\s/.test(l)).join('\n'), example: ex.join('\n'), figure: fg }; }) }) },
   quiz: { help: 'Une question par bloc, séparés par une ligne vide.\n= bonne réponse (une seule)\n- mauvaise réponse (1 à 3)\n? indice (facultatif)\n! explication (facultatif)\n# angle 50 = dessin (options : rapporteur, ABC)\n\nExemple :\nQuel nombre est le plus grand ?\n= 8,5\n- 8,25\n? Écris 8,5 avec deux chiffres : 8,50\n! 8,50 > 8,25',
@@ -713,6 +742,7 @@ async function boot() {
   if (qp) { S.code = qp.trim().toLowerCase(); save(LS.code, S.code); history.replaceState(null, '', location.pathname + location.hash); }
   route();
   if (S.code) {
+    const hadData = !!S.data;
     try { await pull(); setSync(''); }
     catch (e) {
       if (/code_invalide/.test(e.message)) { S.code = null; S.data = null; localStorage.removeItem(LS.code); }
@@ -720,7 +750,7 @@ async function boot() {
     }
     flush();
     const r = location.hash.replace(/^#\/?/, '').split('/')[0];
-    if (r !== 'a' && r !== 'revoir' && r !== 'parent') route();
+    if (!hadData || (r !== 'a' && r !== 'revoir' && r !== 'parent')) route();
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 }
