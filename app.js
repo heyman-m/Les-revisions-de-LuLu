@@ -737,7 +737,16 @@ function parentReglages(pv) {
    <label>Durée d'une séance (minutes)<input id="r-min" type="number" min="5" max="30" value="${esc((S.data.settings || {}).session_minutes || 10)}"></label>
    <button class="btn">Enregistrer</button><p id="r-msg" class="soft"></p></form>
   <h2>Changer le code parent</h2><form id="pf" class="stack card"><label>Nouveau code (4 à 8 chiffres)<input id="p-new" inputmode="numeric" pattern="[0-9]{4,8}" autocomplete="off"></label><button class="btn">Changer</button><p id="p-msg" class="soft"></p></form>
+  <h2>Remettre à zéro</h2><div class="card stack"><p>Efface toute la progression (feuilles, scores, questions à revoir, suivi). Le contenu et les codes sont gardés. Sur chaque appareil, ferme puis rouvre l'appli.</p><button class="btn ghost" id="rz" style="color:var(--bad);border-color:var(--bad)">Remettre la progression à zéro</button><div id="rzc"></div></div>
   <h2>Ajouter un appareil</h2><div class="card stack"><p>Ouvre ce lien sur le téléphone ou la tablette, puis « Ajouter à l'écran d'accueil ». La progression est la même sur tous les appareils.</p><div class="help" style="word-break:break-all">${esc(link)}</div><button class="btn ghost" id="cp">Copier le lien</button></div>`;
+  $('#rz').onclick = () => {
+    $('#rzc').innerHTML = `<div class="note">Tout effacer ? Ça ne peut pas être annulé.<div class="row" style="margin-top:10px"><button class="btn sun small" id="rz-yes">Oui, tout effacer</button><button class="btn ghost small" id="rz-no">Non</button></div></div>`;
+    $('#rz-no').onclick = () => $('#rzc').innerHTML = '';
+    $('#rz-yes').onclick = async () => {
+      try { const r = await parentCall('rev_reset', {}); S.data.progress = {}; S.queue = { progress: {}, events: [] }; save(LS.queue, S.queue); save(LS.cache, S.data); save('rev-reset', r.reset_at); S.data.settings = Object.assign({}, S.data.settings, { reset_at: r.reset_at }); $('#rzc').innerHTML = '<p class="soft">C\'est fait : tout est remis à zéro.</p>'; }
+      catch (er) { $('#rzc').innerHTML = '<p class="soft">Erreur : ' + esc(er.message) + '</p>'; }
+    };
+  };
   $('#cp').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Lien copié'); } catch { toast('Copie impossible'); } };
   $('#rf').onsubmit = async e => {
     e.preventDefault(); const settings = Object.assign({}, S.data.settings, { session_minutes: +$('#r-min').value || 10 });
