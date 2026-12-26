@@ -167,6 +167,10 @@ function parseFig(s) {
   const t = String(s || '').trim();
   let m2 = t.match(/^adj\s+(\d{1,3})\s+(\d{1,3})(.*)$/i);
   if (m2) return { kind: 'adj', a: +m2[1], b: +m2[2], hide: /cache/i.test(m2[3]), lines: /mesures/i.test(m2[3]) || /cache/i.test(m2[3]) };
+  m2 = t.match(/^graduee\s+([\d.,]+)\s+([\d.,]+)(.*)$/i);
+  if (m2) { const opt = m2[3]; const pas = (opt.match(/pas=([\d.,]+)/i) || [])[1]; const pts = [...opt.matchAll(/([A-Z])=([\d.,]+)(\?)?/g)].map(x => ({ n: x[1], v: num(x[2]), hide: !!x[3] })); return { kind: 'grad', a: num(m2[1]), b: num(m2[2]), pas: pas ? num(pas) : 1, pts }; }
+  m2 = t.match(/^(cercle|droites|mediatrice|milieu|demidroite)\b\s*(.*)$/i);
+  if (m2) return { kind: m2[1].toLowerCase(), opt: m2[2].trim().toLowerCase() };
   m2 = t.match(/^bis\s+(\d{1,3})(.*)$/i);
   if (m2) return { kind: 'bis', a: +m2[1], hide: /cache/i.test(m2[2]), total: /total/i.test(m2[2]), plain: /seul/i.test(m2[2]) };
   m2 = t.match(/^opp\s+(\d{1,3})(.*)$/i);
@@ -197,6 +201,53 @@ function figOpp(f) {
   out.push(figLabel(cx, cy, 52, f.a / 2, f.a + '°', o), figLabel(cx, cy, 52, 180 + f.a / 2, f.hide ? '?' : f.a + '°', g));
   return `<svg class="fig" viewBox="0 0 240 160" role="img" aria-label="Deux angles opposés par le sommet">${out.join('')}</svg>`;
 }
+const fmtN = v => String(Math.round(v * 1000) / 1000).replace('.', ',');
+const svgT = (x, y, t, o = {}) => `<text x="${x}" y="${y}" font-size="${o.s || 14}" font-weight="${o.w || 700}" text-anchor="${o.a || 'middle'}" fill="${o.c || 'currentColor'}"${o.i ? ' font-style="italic"' : ''}>${esc(t)}</text>`;
+const svgL = (x1, y1, x2, y2, o = {}) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${o.c || 'currentColor'}" stroke-width="${o.w || 2.5}" stroke-linecap="round"${o.d ? ' stroke-dasharray="6 5"' : ''}/>`;
+const cross = (x, y, c) => svgL(x - 5, y - 5, x + 5, y + 5, { c, w: 2 }) + svgL(x - 5, y + 5, x + 5, y - 5, { c, w: 2 });
+const svgWrap = (w, h, body, label) => `<svg class="fig" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${body}</svg>`;
+const O_ = '#e8782a', G_ = '#2f7d4f';
+const GEO = {
+  grad(f) {
+    const x0 = 20, x1 = 300, y = 60, n = Math.round((f.b - f.a) / f.pas), X = v => x0 + (v - f.a) / (f.b - f.a) * (x1 - x0), out = [];
+    out.push(svgL(x0 - 6, y, x1 + 14, y), `<path d="M${x1 + 14} ${y - 5} l8 5 l-8 5" fill="currentColor"/>`);
+    for (let k = 0; k <= n; k++) { const v = f.a + k * f.pas, x = X(v), major = Math.abs(v - Math.round(v)) < 1e-9 || f.pas >= 1; out.push(svgL(x, y - (major ? 8 : 5), x, y + (major ? 8 : 5), { w: major ? 2 : 1.2 })); if (major) out.push(svgT(x, y + 26, fmtN(v), { s: 13, w: 600 })); }
+    for (const p of f.pts) { const x = X(p.v); out.push(cross(x, y, O_), svgT(x, y - 16, p.n, { c: O_, s: 15 })); if (f.pas < 1 && !p.hide && Math.abs(p.v - Math.round(p.v)) > 1e-9) out.push(svgT(x, y + 44, fmtN(p.v), { c: O_, s: 12 })); if (p.hide) out.push(svgT(x, y + 44, '?', { c: O_, s: 13 })); }
+    return svgWrap(330, 112, out.join(''), 'Une demi-droite graduée');
+  },
+  cercle(f) {
+    const cx = 120, cy = 95, r = 75, P = d => [cx + r * Math.cos(d * Math.PI / 180), cy - r * Math.sin(d * Math.PI / 180)];
+    const [ax, ay] = P(40), [cxx, cyy] = P(105), [bx, by] = P(285), [ex, ey] = P(200);
+    const hl = k => f.opt.includes(k) ? { c: O_, w: 4 } : {};
+    const out = [`<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="currentColor" stroke-width="2.5"/>`,
+      svgL(cx, cy, ax, ay, hl('rayon')), svgL(cxx, cyy, bx, by, hl('diam')), svgL(ex, ey, bx, by, hl('corde')),
+      `<circle cx="${cx}" cy="${cy}" r="3" fill="currentColor"/>`, svgT(cx + 14, cy + 4, 'O', { s: 14 }),
+      svgT(ax + 10, ay - 4, 'A'), svgT(cxx - 4, cyy - 8, 'C'), svgT(bx + 6, by + 16, 'B'), svgT(ex - 12, ey + 4, 'E')];
+    return svgWrap(240, 190, out.join(''), 'Un cercle de centre O');
+  },
+  droites(f) {
+    const out = [];
+    if (f.opt.startsWith('perp')) { out.push(svgL(30, 110, 230, 60), svgL(110, 20, 140, 140)); const ix = 126.5, iy = 85.9; out.push(`<path d="M${ix + 9.7} ${iy - 2.4} l2.4 9.7 l-9.7 2.4" fill="none" stroke="${O_}" stroke-width="2.5"/>`, svgT(36, 98, '(d)', { s: 13 }), svgT(98, 30, "(d')", { s: 13 })); }
+    else if (f.opt.startsWith('para')) out.push(svgL(20, 60, 230, 30), svgL(20, 120, 230, 90), svgT(28, 50, '(d)', { s: 13 }), svgT(28, 112, "(d')", { s: 13 }));
+    else out.push(svgL(20, 40, 220, 130), svgL(20, 130, 220, 40), cross(120, 85, O_), svgT(120, 72, 'O', { c: O_ }), svgT(30, 30, '(d₁)', { s: 13 }), svgT(210, 30, '(d₂)', { s: 13 }));
+    return svgWrap(240, 150, out.join(''), 'Deux droites');
+  },
+  milieu() {
+    const out = [svgL(30, 70, 230, 70), cross(30, 70), cross(230, 70), cross(130, 70, O_), svgT(30, 50, 'A'), svgT(230, 50, 'B'), svgT(130, 50, 'I', { c: O_ }),
+      svgL(76, 62, 84, 78, { c: O_ }), svgL(176, 62, 184, 78, { c: O_ })];
+    return svgWrap(260, 100, out.join(''), 'Le milieu I du segment [AB]');
+  },
+  demidroite() {
+    const out = [svgL(40, 70, 230, 70), `<path d="M40 60 h-6 v20 h6" fill="none" stroke="${O_}" stroke-width="3"/>`, svgT(40, 50, 'A', { c: O_ }), cross(150, 70), svgT(150, 50, 'B'), `<path d="M230 64 l10 6 l-10 6" fill="currentColor"/>`, svgT(232, 94, 'x', { i: 1, w: 400 })];
+    return svgWrap(260, 105, out.join(''), 'Une demi-droite');
+  },
+  mediatrice() {
+    const out = [svgL(30, 130, 210, 130), cross(30, 130), cross(210, 130), svgT(22, 152, 'A'), svgT(218, 152, 'B'), svgL(120, 20, 120, 160, { c: G_ }), svgT(132, 34, '(d)', { c: G_, s: 13 }),
+      `<path d="M120 120 h10 v10" fill="none" stroke="${O_}" stroke-width="2.5"/>`, svgT(110, 150, 'I', { s: 13 }),
+      svgL(72, 124, 78, 136, { c: O_ }), svgL(162, 124, 168, 136, { c: O_ }), cross(120, 55), svgT(108, 52, 'C'), svgL(120, 55, 30, 130, { d: 1, w: 1.8 }), svgL(120, 55, 210, 130, { d: 1, w: 1.8 })];
+    return svgWrap(240, 170, out.join(''), 'La médiatrice du segment [AB]');
+  }
+};
 function figBis(f) {
   // f.a = angle total ; bissectrice en pointillés ; total : affiche la mesure totale ; cache : moitiés en "?" ; seul : sans mesures
   const cx = 70, cy = 122, R = 125, h = f.a / 2, o = '#e8782a';
@@ -217,6 +268,7 @@ function figureSvg(f) {
   if (f && f.kind === 'adj') return figAdj(f);
   if (f && f.kind === 'opp') return figOpp(f);
   if (f && f.kind === 'bis') return figBis(f);
+  if (f && GEO[f.kind]) return GEO[f.kind](f);
   if (!f || f.kind !== 'angle') return '';
   const P = f.protractor, cx = 120, cy = P ? 130 : 118, R = P ? 100 : 105, a = f.deg * Math.PI / 180;
   const pt = (r, ang) => [cx + r * Math.cos(ang), cy - r * Math.sin(ang)];
