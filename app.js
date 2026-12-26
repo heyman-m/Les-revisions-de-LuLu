@@ -569,7 +569,8 @@ function runRanger(v, act) {
   const t0 = Date.now(); const rounds = act.data.rounds || []; let r = 0, score = 0; const wrong = [];
   const draw = () => {
     const rd = rounds[r]; const desc = /d[ée]croissant|plus grand au plus petit|plus lourde? à la plus l[ée]g/i.test(rd.prompt || '');
-    const sorted = rd.items.slice().sort((a, b) => desc ? num(b) - num(a) : num(a) - num(b));
+    const words = rd.items.some(s => isNaN(num(s)));
+    const sorted = words ? rd.items.slice() : rd.items.slice().sort((a, b) => desc ? num(b) - num(a) : num(a) - num(b));
     const maxDec = Math.max(...rd.items.map(decimals));
     let placed = [], errors = 0, helped = false;
     const items = shuffle(rd.items);
@@ -713,7 +714,7 @@ const FORMATS = {
   associe: { help: 'Une paire par ligne : gauche | droite\n\nExemple :\n0,5 | 5 dixièmes',
     toText: d => (d.pairs || []).map(p => `${p[0]} | ${p[1]}`).join('\n'),
     fromText: t => ({ pairs: t.split('\n').map(l => l.split('|')).filter(p => p.length >= 2 && p[0].trim()).map(p => [p[0].trim(), p[1].trim()]) }) },
-  ranger: { help: 'Une manche par ligne : consigne | unité | valeurs séparées par ;\nL\'appli trouve elle-même le bon ordre. Écris « décroissant » dans la consigne pour ranger du plus grand au plus petit.\n\nExemple :\nRange du plus petit au plus grand | cm | 6,2 ; 6,45 ; 7',
+  ranger: { help: 'Une manche par ligne : consigne | unité | valeurs séparées par ;\nPour des nombres, l\'appli trouve elle-même le bon ordre ; pour des mots, écris-les dans le bon ordre. Écris « décroissant » dans la consigne pour ranger du plus grand au plus petit.\n\nExemple :\nRange du plus petit au plus grand | cm | 6,2 ; 6,45 ; 7',
     toText: d => (d.rounds || []).map(r => `${r.prompt || ''} | ${r.unit || ''} | ${r.items.join(' ; ')}`).join('\n'),
     fromText: t => ({ rounds: t.split('\n').map(l => l.split('|').map(s => s.trim())).filter(p => p.length >= 1 && p[p.length - 1]).map(p => ({ prompt: p.length >= 3 ? p[0] : 'Range du plus petit au plus grand.', unit: p.length >= 2 ? p[p.length - 2] : '', items: p[p.length - 1].split(';').map(s => s.trim()).filter(Boolean) })).filter(r => r.items.length >= 2) }) },
   lien: { help: '1re ligne : adresse (https://…)\nLignes suivantes : ce qu\'il faut regarder ou faire.',
